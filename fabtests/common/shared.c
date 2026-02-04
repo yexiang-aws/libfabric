@@ -906,8 +906,12 @@ int ft_init(void)
 	}
 
 	ret = ft_hmem_init(opts.iface);
-	if (ret)
+	if (ret) {
 		FT_PRINTERR("ft_hmem_init", ret);
+		if (opts.iface != FI_HMEM_SYSTEM)
+			return ret;
+		ret = 0;
+	}
 	return ret;
 }
 

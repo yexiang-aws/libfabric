@@ -831,7 +831,7 @@ int bandwidth_rma(enum ft_rma_opcodes rma_op, struct fi_rma_iov *remote)
 
 int bandwidth_rma_nonblocking(enum ft_rma_opcodes rma_op, struct fi_rma_iov *remote)
 {
-	int ret, posted_cnt = 0, completed_cnt = 0;
+	int ret, posted_cnt = 0, completed_cnt = 0, inject_cnt = 0;
 	uint64_t flags = 0;
 	size_t offset, inject_size = fi->tx_attr->inject_size;
 	int total_iterations = opts.iterations + opts.warmup_iterations;
@@ -893,6 +893,7 @@ int bandwidth_rma_nonblocking(enum ft_rma_opcodes rma_op, struct fi_rma_iov *rem
 			ret = bw_comp_nonblocking(rxcq, &completed_cnt);
 			if (ret < 0)
 				return ret;
+			fprintf(stderr, "messages inflight: %d\n", posted_cnt - completed_cnt);
 		}
 	} else {
 		/* Client side: post operations and poll completions */
@@ -908,11 +909,13 @@ int bandwidth_rma_nonblocking(enum ft_rma_opcodes rma_op, struct fi_rma_iov *rem
 					 (posted_cnt % opts.window_size) * opts.transfer_size;
 
 				int ctx_idx = posted_cnt % opts.window_size;
+				bool is_inject = false;
 				switch (rma_op) {
 				case FT_RMA_WRITE:
 					if (opts.transfer_size <= inject_size) {
 						ret = ft_post_rma_inject(FT_RMA_WRITE, tx_buf + offset,
 								opts.transfer_size, remote);
+						is_inject = true;
 					} else {
 						ret = ft_post_rma(FT_RMA_WRITE, tx_buf + offset,
 								opts.transfer_size, remote,
@@ -925,6 +928,7 @@ int bandwidth_rma_nonblocking(enum ft_rma_opcodes rma_op, struct fi_rma_iov *rem
 								tx_buf + offset,
 								opts.transfer_size,
 								remote);
+						is_inject = true;
 					} else {
 						ret = ft_post_rma(FT_RMA_WRITEDATA,
 								tx_buf + offset,
@@ -944,11 +948,15 @@ int bandwidth_rma_nonblocking(enum ft_rma_opcodes rma_op, struct fi_rma_iov *rem
 					return ret;
 
 				posted_cnt++;
+				if (is_inject)
+					inject_cnt++;
 			}
 
 			ret = bw_comp_nonblocking(txcq, &completed_cnt);
 			if (ret < 0)
 				return ret;
+			fprintf(stderr, "messages inflight: %d (posted: %d, completed: %d, inject: %d)\n", 
+				posted_cnt - completed_cnt - inject_cnt, posted_cnt, completed_cnt, inject_cnt);
 		}
 	}
 
